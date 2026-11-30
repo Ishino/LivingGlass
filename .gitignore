@@ -1,0 +1,13 @@
+# build output: python3 build.py
+dist/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+
+# never commit: Blender masters, delivery zips, private reference photos and render dumps
+*.blend
+*.blend1
+*.zip
+**/references/
+**/renders/

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living Glass Aquarium</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Newsreader:ital,wght@1,400&display=swap" rel="stylesheet">
+<style>
+/* One visual world: a dark room lit only by the tank. Controls are smoked glass that gets out of the way. */
+:root {
+  color-scheme: dark;
+  --ink: #e9f1f1;
+  --muted: #9fb2b6;
+  --panel: rgba(9, 16, 19, .78);
+  --line: rgba(255, 255, 255, .11);
+  --accent: #7fe3d0;      /* the green-blue of a glass edge */
+  --warn: #f2b866;
+  --bad: #f08572;
+  --ui: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --latin: 'Newsreader', Georgia, 'Times New Roman', serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #050608; color: var(--ink); font: 400 14px/1.45 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#veil { position: fixed; inset: 0; background: #050608; opacity: 0; pointer-events: none; transition: opacity .3s; }
+#veil.on { opacity: 1; }
+
+#hud { position: fixed; left: 24px; top: 20px; right: 24px; pointer-events: none; transition: opacity .8s; text-shadow: 0 1px 12px rgba(0, 0, 0, .8); }
+#hud h1 { margin: 0; font: 600 20px/1.2 var(--ui); letter-spacing: .01em; text-wrap: balance; }
+#hud p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+#dock { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; max-width: calc(100% - 32px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: opacity .8s; }
+#dock button { font: 500 14px var(--ui); color: var(--ink); background: transparent; border: 0; border-radius: 10px; padding: 9px 15px; cursor: pointer; white-space: nowrap; }
+#dock button:hover, #dock button[aria-expanded="true"] { background: rgba(255, 255, 255, .09); }
+#dock #btnFeed { background: var(--accent); color: #06231e; font-weight: 600; }
+#dock #btnFeed:hover { background: #a2f0e1; }
+body.idle #hud { opacity: 0; }
+body.idle #dock { opacity: .28; }
+body.idle #dock:hover, body.idle #dock:focus-within { opacity: 1; }
+
+.panel { position: fixed; top: 16px; bottom: 84px; width: min(360px, calc(100% - 32px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); opacity: 0; visibility: hidden; transition: opacity .25s, transform .25s, visibility .25s; }
+.panel.left { left: 16px; transform: translateX(-16px); }
+.panel.right { right: 16px; transform: translateX(16px); }
+.panel.open { opacity: 1; visibility: visible; transform: none; }
+.panel header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; }
+.panel h2 { margin: 0; font: 600 16px var(--ui); }
+.panel header span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.close { background: transparent; border: 0; color: var(--muted); font: 500 13px var(--ui); cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.close:hover { color: var(--ink); }
+.scroll { overflow-y: auto; padding: 0 18px 18px; flex: 1; }
+.panel h3 { margin: 16px 0 8px; font: 600 11px var(--ui); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+
+.tanks { display: grid; gap: 8px; }
+.tank { display: grid; grid-template-columns: 46px 1fr; column-gap: 12px; text-align: left; padding: 10px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font: inherit; cursor: pointer; }
+.tank:hover { background: rgba(255, 255, 255, .08); }
+.tank[aria-pressed="true"] { border-color: var(--accent); background: rgba(127, 227, 208, .09); }
+.tank .sw { grid-row: 1 / span 3; width: 46px; height: 46px; border-radius: 9px; align-self: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.tank .tn { font-weight: 600; }
+.tank .tb { color: var(--muted); font-size: 13px; }
+.tank .tt { color: var(--accent); font-size: 12px; margin-top: 2px; }
+
+#meterWrap { padding: 0 18px 12px; border-bottom: 1px solid var(--line); }
+#meter { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+#meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .3s; }
+#meter[data-state="full"] i { background: var(--warn); }
+#meter[data-state="over"] i { background: var(--bad); }
+#meterText { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sp { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.sp:last-child { border-bottom: 0; }
+.spi { display: flex; flex-direction: column; min-width: 0; }
+.spi b { font-weight: 600; }
+.spi i { font: italic 400 14px/1.3 var(--latin); color: var(--muted); }
+.spi small { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.spi small.meta { color: var(--ink); opacity: .75; font-variant-numeric: tabular-nums; }
+.spi small.warn { color: var(--warn); }
+.spi small:empty { display: none; }
+.sp:not(.in) .spi b { opacity: .7; }
+.step { display: flex; align-items: center; gap: 2px; flex: none; }
+.step output { width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.step button { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--ink); font: 500 17px/1 var(--ui); cursor: pointer; }
+.step button:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
+.step button:disabled { opacity: .3; cursor: not-allowed; }
+
+#toast { position: fixed; left: 50%; bottom: 84px; transform: translate(-50%, 8px); padding: 9px 15px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; max-width: calc(100% - 32px); text-align: center; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#fatal { position: fixed; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; background: #050608; font-size: 16px; }
+#fatal[hidden] { display: none; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { #dock button { padding: 9px 11px; font-size: 13px; } #hud { left: 16px; top: 14px; } #hud h1 { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .panel, #toast, #veil, #hud, #dock { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Animated aquarium. Click the water to drop food."></canvas>
+<div id="veil" class="on"></div>
+
+<div id="hud"><h1 id="habName">Living Glass</h1><p id="habTags"></p></div>
+
+<aside id="panelTanks" class="panel left" aria-hidden="true" aria-label="Choose a tank">
+  <header><h2>Choose a tank</h2><button type="button" class="close">Close</button></header>
+  <div class="scroll" id="tankList"></div>
+</aside>
+
+<aside id="panelStock" class="panel right" aria-hidden="true" aria-label="Livestock">
+  <header><h2>Livestock</h2><span id="stockCount"></span><button type="button" class="close">Close</button></header>
+  <div id="meterWrap"><div id="meter" data-state="ok"><i></i></div><p id="meterText"></p></div>
+  <div class="scroll" id="stockList"></div>
+</aside>
+
+<nav id="dock" aria-label="Tank controls">
+  <button type="button" id="btnTanks" aria-expanded="false">Tanks</button>
+  <button type="button" id="btnStock" aria-expanded="false">Livestock</button>
+  <button type="button" id="btnView" aria-pressed="false">Close-up</button>
+  <button type="button" id="btnSound" aria-pressed="true">Sound on</button>
+  <button type="button" id="btnFeed">Feed</button>
+  <button type="button" id="btnFull">Full screen</button>
+</nav>
+<div id="toast" role="status"></div>
+<div id="fatal" hidden></div>
+
+<script>
+// Record script errors so a failure shows its real reason instead of a blank page.
+window.__errs = []; window.addEventListener('error', function (e) { window.__errs.push((e.message || 'error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+setTimeout(function () { if (!window.__threeReady) { var f = document.getElementById('fatal'); f.hidden = false;
+  f.textContent = 'The 3D library did not start. ' + (window.__errs.length ? 'Error: ' + window.__errs.slice(0, 2).join(' | ') : 'This browser may not support JavaScript modules; a current Chrome, Safari, Edge or Firefox is needed.') + ' Please send a screenshot of this message.'; } }, 30000);
+</script>
+<script type="module">
+// three.js r186 as prebuilt ES modules from jsdelivr (+esm): the addons import the exact same URL as the core, so there is
+// one copy of three.js and no import map is needed (some mobile browsers don't honour import maps in sandboxed frames).
+const fatalMsg = m => { const f = document.getElementById('fatal'); f.hidden = false; f.textContent = m; };
+let T, GLTFLoader, SkeletonUtils, MeshoptDecoder;
+try {
+  const base = 'https://cdn.jsdelivr.net/npm/three@0.186.0';
+  const mods = await Promise.all([import(base + '/+esm'), import(base + '/examples/jsm/loaders/GLTFLoader.js/+esm'),
+    import(base + '/examples/jsm/utils/SkeletonUtils.js/+esm'), import(base + '/examples/jsm/libs/meshopt_decoder.module.js/+esm')]);
+  T = mods[0]; GLTFLoader = mods[1].GLTFLoader; SkeletonUtils = mods[2]; MeshoptDecoder = mods[3].MeshoptDecoder;
+} catch (e) {
+  fatalMsg('The 3D library (three.js) could not be loaded from cdn.jsdelivr.net: ' + (e && e.message || e) + '. Please reload; if it keeps happening, send a screenshot of this message.');
+  window.__threeReady = 'failed'; throw e;
+}
+// optional: a neutral studio room for reflections in the glass (the tank works without it)
+let RoomEnvironment = null;
+try { RoomEnvironment = (await import('https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/environments/RoomEnvironment.js/+esm')).RoomEnvironment; } catch (e) { /* glass falls back to the water's environment */ }
+const THREE = Object.assign({}, T, { GLTFLoader, SkeletonUtils, MeshoptDecoder, RoomEnvironment });
+// Keep r128 colour behaviour: hex colours and vertex colours are used as linear values, as the scenes were tuned.
+THREE.ColorManagement.enabled = false;
+window.THREE = THREE; window.__threeReady = true; document.getElementById('fatal').hidden = true;
+/*__JS__*/
+</script>
+</body>
+</html>
