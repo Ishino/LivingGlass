@@ -1,0 +1,99 @@
+# The fish factory
+
+A pipeline that takes a species (or plant, or rock) from an idea to a live, rigged model in the aquarium. It is built
+to run in several agent environments (claude.ai chat, Claude Code, GitHub-triggered runs, Managed Agents, your own
+loop) with the same behaviour everywhere. That is the point: the environments differ, the factory doesn't.
+
+Three things make that work:
+
+| Piece | Where | What it is |
+|---|---|---|
+| **Skills** | `skills/` | The judgement: how to write a brief, build in Blender, integrate. Agent Skills format (`SKILL.md` folders), readable by claude.ai, Claude Code and the Claude API / Managed Agents. |
+| **Factory CLI** | `factory/` | The deterministic steps and the gates: `python3 -m factory ...`. Agents call it instead of improvising, so results don't depend on the runtime. |
+| **Manifests** | `species/<id>/manifest.yaml` | The shared pipeline state. Any agent in any runtime can see where a species is and pick it up. |
+
+## Stages and gates
+
+```
+planned ──▶ briefed ──▶ built ──▶ integrated ──▶ reviewed ──▶ shipped
+           goal.md     delivery/   assets/models   review.md    ship record
+```
+
+Each arrow is a **gate**: deterministic checks that must pass to *enter* the next stage.
+
+| Gate into | Passes when |
+|---|---|
+| `planned` | the manifest is valid: id, name, scientific name, class, size, school size, asset name |
+| `briefed` | `species/<id>/goal.md` exists, names the species, and has the brief's sections, including the tank contract |
+| `built` | there is one delivery GLB plus its README in `species/<id>/delivery/`, it passes the class contract in *delivery* mode, and no masters, zips or reference photos are present |
+| `integrated` | `assets/models/<asset>.glb` passes the contract in *tank* mode, is listed in `Assets.files`, every `species_ids` entry uses it, the page builds and the tests pass |
+| `reviewed` | `review.md` says `verdict: pass` for **this exact model** (a matching `asset_sha`) |
+| `shipped` | there is a ship record for this exact model |
+
+`python3 -m factory advance <id>` runs the next gate and only moves the species on if it passes. History is
+append-only, and records who acted (`--by`, or `$FACTORY_ACTOR`). `--force --reason "..."` exists for experiments;
+a forced advance is recorded as one.
+
+**Waivers** accept a contract finding on purpose, such as the angelfish's triangle count, which predates the hero contract:
+`python3 -m factory waive <id> --code budget.tris --reason "..."`. A waived finding no longer blocks the gate, but it
+stays visible in every run.
+
+## The contract
+
+`factory/contracts.yaml` is the machine-readable version of the tank contracts in the skills. The per-class checks
+cover axes, real size, origin, required bones and clips, loop closure, the hero fin-ray chains and `_FINUV`, un-keyed
+bones, material names and explicit PBR factors, allowed glTF extensions, and the triangle, size, bone and texture budgets.
+
+- *Delivery* mode checks the raw Blender export.
+- *Tank* mode checks the integrated copy, which may be rescaled or renamed by an adapter.
+
+If you change the contract, change both the YAML and the skill text.
+
+The GLB reader (`factory/glb.py`) handles meshopt-compressed and quantized files. Structure, bounds and image sizes
+come from the JSON and the uncompressed image buffers. Keyframe values in compressed buffers can't be read, so loop
+closure reports "not checkable" for those files. Size is measured through node transforms, the bind matrix, or (when
+the bind matrices are compressed) the skeleton's extent. The report says which.
+
+## Commands
+
+```
+python3 -m factory status                         # every species: stage, model, next gate
+python3 -m factory new <id> --name ... --scientific ... --class ... --school ... --len-cm ... --asset ... --species-id ...
+python3 -m factory check <glb> --id <id>          # contract check (or --class/--school/--len-cm for any GLB)
+python3 -m factory gate <id> [--stage S]          # evaluate a gate, change nothing
+python3 -m factory advance <id>                   # gate + move on
+python3 -m factory integrate <id> [--adapt tools/adapt_x.py] [--patch-materials JSON]
+python3 -m factory review <id> --verdict pass|fail --by <who> [--notes ...]
+python3 -m factory ship <id> --version <v> --where <host>
+python3 -m factory waive <id> --code <code> --reason "..."
+python3 -m factory build | test
+```
+
+`--json` on `status`, `check`, `gate` and `advance` gives machine-readable output. The exit code is 0 for pass and 1 for fail.
+
+## Who does what
+
+| Stage | Judgement (agent + skill) | Deterministic (factory) |
+|---|---|---|
+| brief | research the species and look-alikes, gather photos, write `goal.md` (`aquarium-asset-brief`) | `new`, briefed gate |
+| build | model, texture, rig, render, compare, fix, export (`aquarium-blender-build`, `aquarium-hero-fish-build`) | `check` before handing over, built gate |
+| integrate | species definition, adapters for odd exports, tank support for new behaviour (`aquarium-integrate`) | `integrate`: copy/compress, register, build, test; integrated gate |
+| review | look at it in the tank against the references; decide | `review` records it against the model's hash |
+| ship | publish wherever the page lives (the claude.ai artifact in chat) | `ship` records it |
+
+The **Blender stage** needs Blender (the binary or `pip install bpy`) where the agent runs. Today that's the separate
+Blender chat. In Claude Code on a PC, Blender is local, and Managed Agents can reach it through a self-hosted sandbox.
+Every other stage runs anywhere Python 3.11+ and Node 18+ do.
+
+## Repository layout
+
+```
+species/<id>/            manifest.yaml, goal.md, delivery/ (GLB + README), review.md
+assets/models/<asset>.glb   tank-ready models (what build.py ships)
+skills/                  the four aquarium skills (Agent Skills format)
+factory/                 CLI, gates, contract, GLB reader, registry dump
+src/, tests/, tools/, build.py   the aquarium itself (see README.md)
+```
+
+Delivery GLBs are committed so the built gate can be rerun from a fresh clone, by any runtime. Hero fish at 4K can
+reach tens of MB. If the repo grows heavy, move `*.glb` to Git LFS.

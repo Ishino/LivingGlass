@@ -1,0 +1,99 @@
+# Tank contracts per asset class, machine-readable.
+# Source of truth for the words: skills/aquarium-asset-brief (tank contracts) and skills/aquarium-blender-build
+# (extensions), skills/aquarium-hero-fish-build (hero rig). Keep the two in step: change both or neither.
+#
+# Checked by `python3 -m factory check` and the *built* / *integrated* gates.
+# A budget value of null means "no limit". Sizes: MB = 1e6 bytes. Texture limits are the longest side in pixels.
+
+extensions:
+  allowed:
+    - KHR_materials_iridescence
+    - KHR_materials_sheen
+    - KHR_materials_clearcoat
+    - KHR_materials_specular
+    - KHR_materials_ior
+    - KHR_materials_emissive_strength
+    - KHR_texture_transform
+    - KHR_materials_transmission     # only for solitary/few animals, with an alpha-blended fallback
+    - KHR_materials_volume           # as above
+    - EXT_meshopt_compression
+    - KHR_mesh_quantization
+  may_be_required:                   # the only extensions allowed in extensionsRequired
+    - EXT_meshopt_compression
+    - KHR_mesh_quantization
+  solitary_only:                     # flagged for schooling classes
+    - KHR_materials_transmission
+    - KHR_materials_volume
+
+classes:
+  fish:
+    skinned: true
+    clips:
+      required: [idle, swim, burst]
+      loop: [idle, swim, burst]
+    bones:
+      # the tank drives these when present; the subset that exists is fine, but a spine chain is needed to bend
+      required_any_of: [[spine1, spine2], [spine1, spine2, spine3]]
+      known: [root, head, spine1, spine2, spine3, spine4, peduncle, tail, jaw, lip_up, operc_L, operc_R,
+              dorsal1, dorsal2, anal1, anal2, pect_L, pect_R, pelv_L1, pelv_L2, pelv_L3, pelv_R1, pelv_R2, pelv_R3, adipose]
+    materials:
+      required: [body]
+      known_prefixes: [body, fin, pelvic, eye, cornea, mouth]
+      max: 5
+    budgets:                         # chosen by manifest `school`
+      solitary: {tris: 30000, mb: 8,   bones: null, tex: null}
+      group:    {tris: 12000, mb: 3,   bones: null, tex: null}
+      school:   {tris: 6000,  mb: 1.5, bones: 24,   tex: 1024}
+
+  hero-fish:
+    skinned: true
+    clips:
+      required: [idle, swim, burst]
+      optional: [flare, breathe, rest]
+      loop: [idle, swim, burst, flare, rest]
+      unkeyed_bones: [root, head, jaw, lip_up, operc_L, operc_R]   # the tank drives these
+    bones:
+      required: [head, spine1, spine2, spine3, jaw, operc_L, operc_R]
+      fin_chain_pattern: '^fin_(caudal|dorsal|anal|pelvL|pelvR|pectL|pectR|beard)_(\d\d)_(\d+)$'
+      fin_chain_min_segments: 4
+      fin_segments_unkeyed_from: 2   # physics owns segments >= 2: clips must not key them
+    attributes:
+      required_any_primitive: [_FINUV]
+    materials:
+      required: [body]
+      max: null
+    budgets:
+      solitary: {tris: null, mb: null, bones: null, tex: null}
+
+  invertebrate:
+    skinned: true
+    origin: ground                   # feet on y = 0 in the rest pose
+    clips:
+      required: [idle, walk, graze, groom, turn_L, turn_R]
+      optional: [swim, escape]
+      loop: [idle, walk, graze, groom, turn_L, turn_R, swim]
+    materials:
+      known_prefixes: [shell, internal, appendage, antenna, eye, setae]
+    budgets:
+      solitary: {tris: 25000, mb: 2, bones: null, tex: null}
+      group:    {tris: 25000, mb: 2, bones: null, tex: null}
+
+  plant:
+    skinned: false
+    variants: {pattern: '^{slug}_v\d+$', min: 3, max: 5, lod_suffix: _lod1}
+    attributes:
+      required_any_primitive: [COLOR_0]   # sway weights in vertex colour R
+    materials:
+      required: [leaf]
+      known_prefixes: [leaf, stem]
+    budgets:
+      group: {tris_per_variant: 3000, mb: 1.5, bones: 0, tex: 1024}
+
+  hardscape:
+    skinned: false
+    variants: {pattern: '^{slug}_v\d+$', min: 4, max: 6, collider_suffix: _collider}
+    budgets:
+      group: {tris_per_variant: 8000, mb: 4, bones: 0, tex: 1024}
+
+# Stages, in order. Each stage's gate is what must hold to *enter* it (see factory/gates.py).
+stages: [planned, briefed, built, integrated, reviewed, shipped]

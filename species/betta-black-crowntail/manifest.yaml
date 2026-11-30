@@ -1,0 +1,27 @@
+# Pipeline state for Betta, black crowntail. Edit by hand or with `python3 -m factory`; see FACTORY.md.
+id: betta-black-crowntail
+name: Betta, black crowntail
+scientific: Betta splendens
+class: hero-fish
+school: solitary
+len_cm: 4.5
+asset: betta
+species_ids:
+- bettablack
+habitats:
+- betta
+stage: shipped
+integrated:
+  asset_sha: ff170050f9e4
+  at: before-factory
+shipped:
+  version: 1795735858-4e6f
+  asset_sha: ff170050f9e4
+  at: '2026-11-30T19:02:43+00:00'
+  where: 'claude artifact: Living Glass Aquarium'
+history:
+- stage: shipped
+  at: '2026-11-30T19:02:43+00:00'
+  by: factory import
+  note: 'Imported at stage shipped: built, integrated, reviewed and published in chat before the factory existed. First hero
+    fish: fin physics, membrane ripple, flare/breathe/rest. Delivered meshopt-compressed, used as delivered.'
