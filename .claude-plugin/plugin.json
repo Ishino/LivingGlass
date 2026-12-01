@@ -1,9 +1,17 @@
 {
   "name": "living-glass-factory",
   "displayName": "Living Glass fish factory",
-  "version": "0.2.0",
   "description": "Build and add fish, invertebrates, plants and rock to the Living Glass Aquarium: a brief, Blender build, integration and review, with deterministic stage gates (python3 -m factory).",
-  "author": { "name": "Dries", "url": "https://github.com/Ishino" },
+  "author": {
+    "name": "Dries",
+    "url": "https://github.com/Ishino"
+  },
   "repository": "https://github.com/Ishino/LivingGlass",
-  "keywords": ["three.js", "blender", "gltf", "aquarium", "pipeline"]
+  "keywords": [
+    "three.js",
+    "blender",
+    "gltf",
+    "aquarium",
+    "pipeline"
+  ]
 }

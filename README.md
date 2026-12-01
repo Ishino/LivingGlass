@@ -42,10 +42,12 @@ Keys: `P` lens effects on/off, `T` tone curve (ACES filmic / AgX / PBR Neutral),
 ## Claude Code plugin
 
 The repo is also the `living-glass-factory` plugin: stage subagents, an `/add-species` orchestrator, the aquarium
-skills and gate hooks. Opening the repo in Claude Code offers it through `.claude/settings.json`, or install it with:
+skills and gate hooks. `.claude/settings.json` enables it, but Claude Code doesn't prompt or install it for you: install
+it once per machine, from a shell in the repo folder:
 
 ```
-/plugin install living-glass-factory --marketplace Ishino/livingglass
+claude plugin marketplace add Ishino/LivingGlass
+claude plugin install living-glass-factory@living-glass --scope project
 ```
 
 Then `/living-glass-factory:add-species green-chromis`. Details are in [FACTORY.md](FACTORY.md#running-in-claude-code).

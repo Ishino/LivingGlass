@@ -101,9 +101,23 @@ reach tens of MB. If the repo grows heavy, move `*.glb` to Git LFS.
 ## Running in Claude Code
 
 The repo is also a Claude Code **plugin**, `living-glass-factory`. Its manifest and a one-entry marketplace live in
-`.claude-plugin/`. `.claude/settings.json` registers that marketplace (from GitHub) and enables the plugin, so opening
-the repo in Claude Code offers to install it. To work on the plugin itself with your local edits rather than the
-pushed version, start Claude Code with `claude --plugin-dir .`.
+`.claude-plugin/`. `.claude/settings.json` declares that marketplace (from GitHub) and enables the plugin, but enabling
+isn't installing: Claude Code shows no prompt, and the plugin stays off until it's installed on that machine. Once per
+machine, from a shell in the repo folder:
+
+```
+claude plugin marketplace add Ishino/LivingGlass
+claude plugin install living-glass-factory@living-glass --scope project
+```
+
+Then start `claude` (or run `/reload-plugins` in an open session) and type `/living-glass-factory:` to see the skill.
+`claude plugin list` should show it enabled at project scope; if not, the `/plugin` **Errors** tab says why. The
+repository settings only count once you've accepted the folder's trust dialog.
+
+The manifest pins no version, so the installed copy follows commits: `claude plugin update
+living-glass-factory@living-glass` pulls the latest push, and the marketplace auto-updates in the background.
+To work on the plugin itself with your uncommitted edits, start Claude Code with `claude --plugin-dir .`: that copy
+replaces the installed one for the session.
 
 | Piece | File | What it does |
 |---|---|---|

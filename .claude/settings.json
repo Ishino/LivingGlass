@@ -4,7 +4,11 @@
   },
   "extraKnownMarketplaces": {
     "living-glass": {
-      "source": { "source": "github", "repo": "Ishino/LivingGlass" }
+      "source": {
+        "source": "github",
+        "repo": "Ishino/LivingGlass"
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {
