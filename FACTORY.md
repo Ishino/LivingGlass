@@ -97,3 +97,31 @@ src/, tests/, tools/, build.py   the aquarium itself (see README.md)
 
 Delivery GLBs are committed so the built gate can be rerun from a fresh clone, by any runtime. Hero fish at 4K can
 reach tens of MB. If the repo grows heavy, move `*.glb` to Git LFS.
+
+## Running in Claude Code
+
+The repo is also a Claude Code **plugin**, `living-glass-factory`. Its manifest and a one-entry marketplace live in
+`.claude-plugin/`. `.claude/settings.json` registers that marketplace (from GitHub) and enables the plugin, so opening
+the repo in Claude Code offers to install it. To work on the plugin itself with your local edits rather than the
+pushed version, start Claude Code with `claude --plugin-dir .`.
+
+| Piece | File | What it does |
+|---|---|---|
+| Orchestrator | `skills/add-species/SKILL.md` | `/living-glass-factory:add-species <id or name>` runs a species from its current stage, one subagent per stage, advancing through each gate and checking in with you at stage boundaries |
+| Subagents | `agents/species-researcher.md` | the brief. Preloads `aquarium-asset-brief`, with web search |
+| | `agents/blender-builder.md` | the build. Preloads `aquarium-blender-build`. Finds Blender, or writes a hand-off for a Blender chat |
+| | `agents/integrator.md` | integration. Preloads `aquarium-integrate`, and gets the integrated gate to pass |
+| | `agents/reviewer.md` | review with fresh context and no edit tools, so it can't fix what it judges. Fails the model without visual evidence |
+| Hooks | `hooks/hooks.json` + `factory/hooks/*.js` | at **session start**, the factory status goes into context. **Before `git commit`**, staged reference photos, masters, renders or zips, or code hidden behind a `//` comment in `src/`, block the commit. **After an edit in `src/`**, the comment lint runs |
+| Project rules | `CLAUDE.md` | how to work in this repo |
+| Settings | `.claude/settings.json` | `FACTORY_ACTOR=claude-code`, the marketplace and plugin, and allowed commands for the factory and tests |
+
+The hooks are written in Node, so they behave the same on Windows, macOS and Linux. They find Python 3 as `python3`,
+`python` or `py -3`.
+
+**What to watch when you try it** (the point of the exercise):
+- how the orchestrator decides what to delegate
+- what each subagent sees: only its prompt, its preloaded skill and `CLAUDE.md`, not your conversation
+- where the hooks fire
+- how often a gate sends work back
+- the history in `species/<id>/manifest.yaml` afterwards, with who acted at each stage

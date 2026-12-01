@@ -1,0 +1,18 @@
+# Pipeline state for Green chromis. Edit by hand or with `python3 -m factory`; see FACTORY.md.
+id: green-chromis
+name: Green chromis
+scientific: Chromis viridis
+class: fish
+school: school
+len_cm: 6.0
+asset: chromis
+species_ids:
+- chromis
+habitats:
+- reef
+stage: planned
+history:
+- stage: planned
+  at: '2026-12-01T09:23:16+00:00'
+  by: claude-chat
+  note: created

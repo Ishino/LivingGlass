@@ -39,6 +39,17 @@ Serve `dist/` from any static host (models are fetched from `dist/models/`). The
 
 Keys: `P` lens effects on/off, `T` tone curve (ACES filmic / AgX / PBR Neutral), `#safe` in the URL for the light path.
 
+## Claude Code plugin
+
+The repo is also the `living-glass-factory` plugin: stage subagents, an `/add-species` orchestrator, the aquarium
+skills and gate hooks. Opening the repo in Claude Code offers it through `.claude/settings.json`, or install it with:
+
+```
+/plugin install living-glass-factory --marketplace Ishino/livingglass
+```
+
+Then `/living-glass-factory:add-species green-chromis`. Details are in [FACTORY.md](FACTORY.md#running-in-claude-code).
+
 ## Adding a species
 
 Use the fish factory: `python3 -m factory status`, then follow [FACTORY.md](FACTORY.md). In short: `new` → brief

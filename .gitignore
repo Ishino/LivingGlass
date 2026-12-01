@@ -11,3 +11,7 @@ node_modules/
 *.zip
 **/references/
 **/renders/
+
+# factory working files: reference photos (private), Blender masters/scripts/renders
+species/*/references/
+species/*/work/

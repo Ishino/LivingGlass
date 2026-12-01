@@ -1,0 +1,12 @@
+{
+  "name": "living-glass",
+  "description": "The Living Glass Aquarium's own plugins.",
+  "owner": { "name": "Dries", "url": "https://github.com/Ishino" },
+  "plugins": [
+    {
+      "name": "living-glass-factory",
+      "source": "./",
+      "description": "Subagents per stage, an /add-species orchestrator, the aquarium skills and gate hooks for the fish factory."
+    }
+  ]
+}

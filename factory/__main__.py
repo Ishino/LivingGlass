@@ -64,9 +64,9 @@ def cmd_status(a):
         if not rows:
             print('no species yet: python3 -m factory new <id> ...'); return
         w = max(len(r['id']) for r in rows)
-        print(f"{'species'.ljust(w)}  {'class':10} {'stage':11} {'model':10} next")
+        print(f"{'species'.ljust(w)}  {'class':12} {'stage':11} {'model':10} next")
         for r in rows:
-            print(f"{r['id'].ljust(w)}  {r['class']:10} {r['stage']:11} {(r['asset'] or '-'):10} {r['next'] or '(done)'}")
+            print(f"{r['id'].ljust(w)}  {r['class']:12} {r['stage']:11} {(r['asset'] or '-'):10} {r['next'] or '(done)'}")
     emit(rows, a.json, text)
     return 0
 

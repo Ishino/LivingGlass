@@ -94,6 +94,18 @@ def main():
         c, log = run(cwd, 'advance', 'forced-fish', '--force', '--reason', 'experiment')
         h = yaml.safe_load(open(os.path.join(cwd, 'species', 'forced-fish', 'manifest.yaml')))['history'][-1]
         expect('forced advance is recorded as forced', c == 0 and stage(cwd, 'forced-fish') == 'briefed' and 'FORCED' in h['note'], log)
+        print('Claude Code hooks:')
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=cwd)
+        hk = lambda name, payload: subprocess.run(['node', os.path.join(cwd, 'factory', 'hooks', name)], input=payload, text=True,
+                                                  capture_output=True, env=env, cwd=cwd)
+        r = hk('session_status.js', '{}')
+        expect('session start prints factory status', r.returncode == 0 and 'test-rasbora' in r.stdout, r.stdout + r.stderr)
+        r = hk('lint_on_edit.js', '{"tool_name":"Edit","tool_input":{"file_path":"src/45-sound.js"}}')
+        expect('lint hook passes clean src', r.returncode == 0, r.stderr)
+        with open(os.path.join(cwd, 'src', '45-sound.js'), 'a') as f:
+            f.write('\nx = 1;   // comment then hidden code y = 2;\n')
+        r = hk('lint_on_edit.js', '{"tool_name":"Edit","tool_input":{"file_path":"src/45-sound.js"}}')
+        expect('lint hook flags code behind a comment', r.returncode == 2 and '45-sound.js' in r.stderr, r.stderr)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\n{"PASS" if not FAILS else "FAIL"}: {len(FAILS)} failures')
