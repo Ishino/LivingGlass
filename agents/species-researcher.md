@@ -18,6 +18,9 @@ Working rules:
   The brief must fit the habitat it will live in: water, light, tank mates and the zone it swims in.
 - Reference photos go in `species/<id>/references/`, which is gitignored: they are for the build, not the repo. Note
   each photo's source URL and licence in `species/<id>/references/SOURCES.md`.
+- If the photos you can find lack a clean side or top view, you may run `python3 -m factory refgen <id> --view side`
+  (it needs an OpenAI or Gemini key; skip it if there's none). Generated views are layout guides, never references:
+  don't cite them in the brief as evidence for anatomy or colour, and the briefed gate still wants real photos.
 - Write the brief to `species/<id>/goal.md`, then run `python3 -m factory gate <id> --stage briefed` and fix
   anything it flags. Don't advance the stage yourself: the orchestrator does that.
 

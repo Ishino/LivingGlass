@@ -17,10 +17,15 @@
                               record that the current model is live
   waive <id> --code CODE --reason TEXT [--by WHO]
                               accept a contract finding on purpose (recorded in the manifest)
+  refgen <id> [--view side|top|front|fins|texture ...] [--provider openai|gemini] [--model M] [--size WxH] [--notes TEXT]
+                              generate reference views into species/<id>/references/generated/ (never counted as references)
+  grade <id> [--provider openai|gemini] [--model M] [--samples N] [--no-photos] [--image PATH ...] [--dry-run]
+                              an outside model grades the renders against the real photos -> species/<id>/grades/
   build | test                build dist/, run the Node checks
 
 Add --json to status, check, gate and advance for machine-readable output. Exit code 0 = pass, 1 = fail.
 Set FACTORY_ACTOR (or --by) so history shows which runtime or agent acted.
+refgen and grade need OPENAI_API_KEY or GEMINI_API_KEY; see factory/llm.py for models.
 """
 import argparse
 import json
@@ -30,7 +35,9 @@ import subprocess
 import sys
 
 from . import gates as G
+from . import llm
 from . import manifest as M
+from . import outside
 from . import tank
 from .check import check, errors
 from .glb import GLB
@@ -215,6 +222,57 @@ def cmd_waive(a):
     return 0
 
 
+def cmd_refgen(a):
+    m = M.load(a.id)
+    provider = a.provider or llm.default_provider()
+    try:
+        paths = outside.refgen(m, a.view or ['side'], provider, a.model, a.size, a.notes or '', a.by)
+    except llm.LLMError as e:
+        print(f'refgen: {e}'); return 1
+    for p in paths:
+        print(f'wrote {os.path.relpath(p, M.ROOT)} (+ .json: prompt, model)')
+    print('generated views are layout and texture guides; the real photos stay the reference for anatomy and colour')
+    return 0
+
+
+def cmd_grade(a):
+    m = M.load(a.id)
+    provider = a.provider or llm.default_provider()
+    try:
+        plan = outside.grade_plan(m, provider, a.model, a.max_images, not a.no_photos, a.image or [])
+    except llm.LLMError as e:
+        print(f'grade: {e}'); return 1
+    if a.dry_run or not a.json:
+        print(f"grade {a.id} with {plan['provider']} {plan['model']}, model sha {plan['asset_sha']}, {a.samples} sample(s)")
+        print(f"  renders ({len(plan['renders'])}): " + (', '.join(os.path.relpath(p, M.ROOT) for p in plan['renders'])
+              or 'none: put renders in work/renders/ or tank screenshots in work/screens/'))
+        print(f"  photos  ({len(plan['refs'])}): " + (', '.join(os.path.basename(p) for p in plan['refs']) +
+              '  [sent to the provider; --no-photos keeps them local]' if plan['refs'] else 'none'))
+        print(f"  brief: {len(plan['brief'])} characters from goal.md; criteria: {', '.join(plan['criteria'])}")
+    if a.dry_run:
+        print('dry run: nothing sent' + ('' if llm.has_key(provider) else f' (and no key for {provider} yet)'))
+        return 0 if plan['renders'] else 1
+    try:
+        path, rec = outside.grade(m, plan, a.samples, a.by)
+    except llm.LLMError as e:
+        print(f'grade: {e}'); return 1
+    ag = rec['aggregate']
+
+    def text(rec):
+        print(f"{C_GRN + 'PASS' if ag['pass'] else C_RED + 'FAIL'}{C_OFF}  mean {ag['mean']}, min {ag['min']}, "
+              f"blind id {'right' if ag['blind_id_top1'] else 'wrong'}, grader verdicts {ag['verdicts']}")
+        for k, v in ag['scores'].items():
+            print(f'  {v:>3}  {k}')
+        for r in ag['reasons']:
+            print(f'  {MARK["error"]} {r}')
+        fixes = rec['samples'][0]['rubric'].get('top_fixes') or []
+        if fixes:
+            print('top fixes: ' + ' | '.join(fixes[:3]))
+        print(f'wrote {os.path.relpath(path, M.ROOT)}')
+    emit(rec, a.json, text)
+    return 0 if ag['pass'] else 1
+
+
 def cmd_build(a):
     ok, log = tank.build()
     print(log)
@@ -247,6 +305,13 @@ def main(argv=None):
     s = sub.add_parser('review'); s.add_argument('id'); s.add_argument('--verdict', required=True, choices=['pass', 'fail']); s.add_argument('--by'); s.add_argument('--notes'); s.set_defaults(fn=cmd_review)
     s = sub.add_parser('ship'); s.add_argument('id'); s.add_argument('--version', required=True); s.add_argument('--where', default='claude artifact'); s.add_argument('--by'); s.set_defaults(fn=cmd_ship)
     s = sub.add_parser('waive'); s.add_argument('id'); s.add_argument('--code', required=True); s.add_argument('--reason', required=True); s.add_argument('--by'); s.set_defaults(fn=cmd_waive)
+    s = sub.add_parser('refgen'); s.add_argument('id'); s.add_argument('--view', action='append', choices=list(outside.VIEWS))
+    s.add_argument('--provider', choices=llm.PROVIDERS); s.add_argument('--model'); s.add_argument('--size', default='1536x1024'); s.add_argument('--notes')
+    s.add_argument('--by'); s.set_defaults(fn=cmd_refgen)
+    s = sub.add_parser('grade'); s.add_argument('id'); s.add_argument('--provider', choices=llm.PROVIDERS); s.add_argument('--model')
+    s.add_argument('--samples', type=int, default=1); s.add_argument('--max-images', type=int, default=6); s.add_argument('--no-photos', action='store_true')
+    s.add_argument('--image', action='append'); s.add_argument('--dry-run', action='store_true'); s.add_argument('--by'); s.add_argument('--json', action='store_true')
+    s.set_defaults(fn=cmd_grade)
     s = sub.add_parser('build'); s.set_defaults(fn=cmd_build)
     s = sub.add_parser('test'); s.set_defaults(fn=cmd_test)
     a = p.parse_args(argv)

@@ -97,3 +97,11 @@ classes:
 
 # Stages, in order. Each stage's gate is what must hold to *enter* it (see factory/gates.py).
 stages: [planned, briefed, built, integrated, reviewed, shipped]
+
+# Outside grader (python3 -m factory grade): a second model scores the renders against the real photos.
+# The reviewed gate shows the latest grade of the current model. With required: true, a passing grade is needed.
+grading:
+  required: false
+  min_mean: 3.5        # mean of the judged criteria (1-5)
+  min_criterion: 3     # no judged criterion below this
+  blind_id: true       # the grader must name the species from the renders alone, before it is told

@@ -17,6 +17,14 @@ Evidence to look at:
 - `python3 -m factory check assets/models/<asset>.glb --id <id> --mode tank` for the numbers.
 - Any screenshots of the live tank the orchestrator passes you.
 
+Get a second opinion from an outside model, if a key is set:
+1. Run `python3 -m factory grade <id> --dry-run` to see what would be sent.
+2. If it lists renders and a provider key exists, run `python3 -m factory grade <id> --samples 3`.
+3. Read the result: the blind identification, the per-criterion scores and evidence, and the top fixes.
+
+The outside grade is evidence, not the verdict. Where you disagree with it, say why in your notes. A wrong blind
+identification is a serious finding: explain it, or fail the model.
+
 If the visual evidence is missing (no renders, references or screenshots), you cannot pass the model on its numbers alone.
 Record `fail` with the reason "insufficient visual evidence" and list what you would need.
 

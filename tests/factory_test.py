@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import json
 
 import yaml
 
@@ -32,10 +33,91 @@ def stage(cwd, sid):
     return yaml.safe_load(open(os.path.join(cwd, 'species', sid, 'manifest.yaml')))['stage']
 
 
+def fake(cwd, mode, log, *args):
+    p = subprocess.run([sys.executable, os.path.join(cwd, 'tests', 'fake_llm.py'), mode, log, *args], cwd=cwd, capture_output=True,
+                       text=True, env=dict(os.environ, FACTORY_ACTOR='factory-test'))
+    return p.returncode, p.stdout + p.stderr
+
+
+def requests(log):
+    r = json.load(open(log)) if os.path.exists(log) else []
+    os.path.exists(log) and os.remove(log)
+    return r
+
+
+def texts(req):
+    b = req['body']
+    parts = b['input'][0]['content'] if 'input' in b else b['contents'][0]['parts']
+    return ' '.join(p.get('text', '') for p in parts)
+
+
+def outside_models(cwd, sp):
+    print('outside models (fake provider):')
+    log = os.path.join(cwd, 'llm-log.json')
+    tiny = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000')
+    c, out = run(cwd, 'grade', 'test-rasbora', '--dry-run')
+    expect('grade refuses without renders', c == 1 and 'none' in out, out)
+    os.makedirs(os.path.join(sp, 'work', 'renders'))
+    os.makedirs(os.path.join(sp, 'references'))
+    open(os.path.join(sp, 'work', 'renders', 'side.png'), 'wb').write(tiny)
+    open(os.path.join(sp, 'references', 'photo1.png'), 'wb').write(tiny)
+    c, out = run(cwd, 'grade', 'test-rasbora', '--dry-run')
+    expect('dry run lists renders and photos, sends nothing', c == 0 and 'side.png' in out and 'photo1.png' in out and not os.path.exists(log), out)
+    c, out = fake(cwd, 'good', log, 'grade', 'test-rasbora', '--provider', 'openai')
+    rq = requests(log)
+    ok = len(rq) == 2 and all(r['url'].endswith('/v1/responses') for r in rq)
+    fmt = rq[1]['body']['text']['format'] if ok else {}
+    expect('openai grade: blind id, then rubric; strict JSON schema', ok and fmt.get('type') == 'json_schema' and fmt.get('strict') is True, out)
+    expect('blind identification is not told the species', ok and 'Trigonostigma' not in texts(rq[0]) and 'rasbora' not in texts(rq[0]).lower(), json.dumps(rq[:1])[:600])
+    imgs = [c for c in rq[1]['body']['input'][0]['content'] if c['type'] == 'input_image'] if ok else []
+    expect('rubric gets the photo and the render as images', len(imgs) == 2 and 'PHOTO 1' in texts(rq[1]) and 'RENDER 1' in texts(rq[1]), out)
+    gfiles = os.listdir(os.path.join(sp, 'grades')) if os.path.isdir(os.path.join(sp, 'grades')) else []
+    expect('good grade passes and is written', c == 0 and len(gfiles) == 1, out)
+    c, out = fake(cwd, 'good', log, 'grade', 'test-rasbora', '--provider', 'openai', '--no-photos')
+    rq = requests(log)
+    expect('--no-photos keeps photos local', c == 0 and rq and 'PHOTO' not in texts(rq[1]), out)
+    c, out = fake(cwd, 'bad', log, 'grade', 'test-rasbora', '--provider', 'gemini')
+    rq = requests(log)
+    gc = rq[1]['body']['generationConfig'] if len(rq) == 2 else {}
+    expect('gemini grade: inline images, JSON schema', len(rq) == 2 and 'generativelanguage' in rq[0]['url'] and
+           gc.get('responseMimeType') == 'application/json' and 'responseJsonSchema' in gc and
+           any('inline_data' in p for p in rq[1]['body']['contents'][0]['parts']), json.dumps(rq)[:600])
+    expect('bad grade fails: wrong blind id and low scores', c == 1 and 'blind identification' in out, out)
+    expect('no request carries a key in the body or URL', all('test-key' not in json.dumps(r['body']) + r['url'] for r in rq))
+    run(cwd, 'review', 'test-rasbora', '--verdict', 'pass', '--by', 'test')
+    c, out = run(cwd, 'gate', 'test-rasbora', '--stage', 'reviewed')
+    expect('failing outside grade warns when not required', c == 0 and 'outside grade' in out and 'blind' in out, out)
+    cp = os.path.join(cwd, 'factory', 'contracts.yaml')
+    orig = open(cp).read()
+    open(cp, 'w').write(orig.replace('  required: false', '  required: true'))
+    c, out = run(cwd, 'gate', 'test-rasbora', '--stage', 'reviewed')
+    expect('failing outside grade blocks when required', c == 1, out)
+    fake(cwd, 'good', log, 'grade', 'test-rasbora', '--provider', 'openai')
+    requests(log)
+    c, out = run(cwd, 'gate', 'test-rasbora', '--stage', 'reviewed')
+    expect('a newer passing grade unblocks it', c == 0, out)
+    open(cp, 'w').write(orig)
+    run(cwd, 'new', 'gen-only', '--name', 'Gen only', '--scientific', 'Trigonostigma heteromorpha', '--class', 'fish', '--school', 'school', '--len-cm', '3')
+    gp = os.path.join(cwd, 'species', 'gen-only')
+    shutil.copy(os.path.join(sp, 'goal.md'), gp)
+    c, out = fake(cwd, 'good', log, 'refgen', 'gen-only', '--view', 'side', '--view', 'top', '--provider', 'openai')
+    rq = requests(log)
+    side = os.path.join(gp, 'references', 'generated', 'side-openai-1.json')
+    expect('refgen writes images with a provenance sidecar', c == 0 and len(rq) == 2 and os.path.isfile(side) and
+           json.load(open(side)).get('generated') is True and 'Trigonostigma heteromorpha' in rq[0]['body']['prompt'], out)
+    c, out = run(cwd, 'advance', 'gen-only')
+    expect('briefed refused with generated images only', c == 1 and "can't be the references" in out, out)
+    open(os.path.join(gp, 'references', 'photo.jpg'), 'wb').write(tiny)
+    c, out = run(cwd, 'advance', 'gen-only')
+    expect('briefed once a real photo is there', c == 0, out)
+    c, out = fake(cwd, 'good', log, 'refgen', 'gen-only', '--provider', 'gemini', '--model', 'some-image-model')
+    rq = requests(log)
+    expect('refgen on gemini asks for an image response', c == 0 and rq and rq[0]['body']['generationConfig']['responseModalities'] == ['TEXT', 'IMAGE'], out)
+
+
 def main():
     print('real species, gate for their current stage:')
     code, out = run(ROOT, 'status', '--json')
-    import json
     for r in json.loads(out):
         c, log = run(ROOT, 'gate', r['id'], '--stage', r['stage'])
         expect(f"{r['id']} passes its {r['stage']} gate", c == 0, log)
@@ -73,6 +155,7 @@ def main():
         expect('integrate (copy, register, build, test)', c == 0 and os.path.isfile(os.path.join(cwd, 'assets', 'models', 'testras.glb')), log)
         c, log = run(cwd, 'advance', 'test-rasbora')
         expect('integrated', c == 0 and stage(cwd, 'test-rasbora') == 'integrated', log)
+        outside_models(cwd, sp)
         run(cwd, 'review', 'test-rasbora', '--verdict', 'fail', '--by', 'test')
         c, log = run(cwd, 'advance', 'test-rasbora')
         expect('reviewed refused on verdict fail', c == 1, log)

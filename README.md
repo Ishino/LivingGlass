@@ -52,6 +52,10 @@ claude plugin install living-glass-factory@living-glass --scope project
 
 Then `/living-glass-factory:add-species green-chromis`. Details are in [FACTORY.md](FACTORY.md#running-in-claude-code).
 
+Optional outside models: `python3 -m factory refgen` generates reference views, and `python3 -m factory grade` has
+a GPT or Gemini model grade a build against the photos. Both need an API key; see
+[FACTORY.md](FACTORY.md#outside-models-generated-views-and-a-second-grader).
+
 ## Adding a species
 
 Use the fish factory: `python3 -m factory status`, then follow [FACTORY.md](FACTORY.md). In short: `new` → brief

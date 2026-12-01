@@ -66,6 +66,8 @@ python3 -m factory integrate <id> [--adapt tools/adapt_x.py] [--patch-materials 
 python3 -m factory review <id> --verdict pass|fail --by <who> [--notes ...]
 python3 -m factory ship <id> --version <v> --where <host>
 python3 -m factory waive <id> --code <code> --reason "..."
+python3 -m factory refgen <id> [--view side|top|front|fins|texture] [--provider openai|gemini]
+python3 -m factory grade <id> [--provider openai|gemini] [--samples N] [--no-photos] [--dry-run]
 python3 -m factory build | test
 ```
 
@@ -78,17 +80,58 @@ python3 -m factory build | test
 | brief | research the species and look-alikes, gather photos, write `goal.md` (`aquarium-asset-brief`) | `new`, briefed gate |
 | build | model, texture, rig, render, compare, fix, export (`aquarium-blender-build`, `aquarium-hero-fish-build`) | `check` before handing over, built gate |
 | integrate | species definition, adapters for odd exports, tank support for new behaviour (`aquarium-integrate`) | `integrate`: copy/compress, register, build, test; integrated gate |
-| review | look at it in the tank against the references; decide | `review` records it against the model's hash |
+| review | look at it in the tank against the references, with an outside model's grade as a second opinion; decide | `grade` (optional), `review` records it against the model's hash |
 | ship | publish wherever the page lives (the claude.ai artifact in chat) | `ship` records it |
 
 The **Blender stage** needs Blender (the binary or `pip install bpy`) where the agent runs. Today that's the separate
 Blender chat. In Claude Code on a PC, Blender is local, and Managed Agents can reach it through a self-hosted sandbox.
 Every other stage runs anywhere Python 3.11+ and Node 18+ do.
 
+## Outside models: generated views and a second grader
+
+Two optional commands bring in models from other vendors, over their APIs. Keys come from the environment:
+`OPENAI_API_KEY` (from platform.openai.com; a ChatGPT subscription doesn't include API access) and/or `GEMINI_API_KEY`
+(from aistudio.google.com). Put them in your shell profile or in `.claude/settings.local.json` under `env`, which is
+gitignored. Never put them in `.claude/settings.json`. Models default to `gpt-5.6`, `gemini-3.6-flash` and `gpt-image-2`;
+change them with `--model` or the variables listed in `factory/llm.py`. `FACTORY_GRADER=gemini` picks the default provider.
+
+**Generated reference views:** `python3 -m factory refgen <id> --view side --view top`. These are clean orthographic,
+evenly lit views of the species, made from the manifest and the brief's identification section. They go to
+`references/generated/`, each with a JSON sidecar recording the prompt, model and time. Use them for what photos rarely
+give: a straight side or top view to block out the silhouette, or flat light for painting a texture. They are not
+references. An image model can draw a convincing fish with the wrong fin-ray count or an invented pattern, and a model
+built to match it would then pass review against it. So:
+- the briefed gate wants real photos, and refuses a species whose only images are generated
+- the grader only ever compares against real photos
+
+**Outside grader:** `python3 -m factory grade <id>` asks a vision model from another vendor to grade the renders
+(`work/renders/`) and tank screenshots (`work/screens/`) against the real photos and the brief. It's an independent
+opinion, so the models that built the fish aren't the only ones grading it. It runs in two passes:
+1. **Blind identification:** the grader sees only the renders and names the species. A model that doesn't read as its
+   species fails here, before the grader is told what it should be.
+2. **Rubric:** the photos (labelled PHOTO n), the renders (RENDER n), the brief's identification and validation
+   sections, and six criteria: species identity, proportions, colour and pattern, fins, eye and materials. Each gets a
+   1–5 score with cited evidence, then an overall verdict and the three most useful fixes.
+
+Both passes use the provider's structured output, so the answers are JSON that matches a schema. `--samples 3` repeats
+the run and takes the median score per criterion and the majority verdict. That's worth doing, because single grades
+are noisy. A grade passes when:
+- the blind identification is right
+- the judged criteria average at least 3.5, with none below 3
+- the grader's own verdict is pass
+
+The thresholds are under `grading` in `factory/contracts.yaml`. The grade is saved to `species/<id>/grades/`, tied to
+the model's hash. The reviewed gate shows the latest grade of the current model. By default a failing grade is a
+warning. Set `grading.required: true` to make a passing grade a requirement.
+
+Before spending anything, `--dry-run` lists exactly which images would be sent. The photos are sent to the provider
+unless you pass `--no-photos`, so check their licences (`references/SOURCES.md`) and the provider's data terms first.
+The grader never replaces looking. The reviewer agent reads the grade as a second opinion and explains where it disagrees.
+
 ## Repository layout
 
 ```
-species/<id>/            manifest.yaml, goal.md, delivery/ (GLB + README), review.md
+species/<id>/            manifest.yaml, goal.md, delivery/ (GLB + README), review.md, grades/ (outside grades)
 assets/models/<asset>.glb   tank-ready models (what build.py ships)
 skills/                  the four aquarium skills (Agent Skills format)
 factory/                 CLI, gates, contract, GLB reader, registry dump

@@ -25,6 +25,8 @@ With Blender:
   new export must be repeatable from the script.
 - Iterate against the references in `species/<id>/references/`. Render the side, top, front and three-quarter views
   to `species/<id>/work/renders/`, compare, fix, and repeat until the validation checklist in the brief passes.
+  `references/generated/` may hold generated orthographic views: use them to block out the silhouette, but when
+  they disagree with a photo, the photo wins.
 - Export the real-time GLB to `species/<id>/delivery/<Name>_Realtime.glb`, with the README the skill describes beside it.
 - Run `python3 -m factory check species/<id>/delivery/<Name>_Realtime.glb --id <id>` until it reports no errors.
 - Never put `.blend` files, zips, renders or reference photos in `delivery/`: the built gate refuses them.

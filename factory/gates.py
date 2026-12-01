@@ -5,7 +5,8 @@
   built       one delivery GLB + README in species/<id>/delivery/, passing the class contract in delivery mode
   integrated  assets/models/<asset>.glb passes the contract in tank mode, is listed in Assets.files, every
               species_id uses it, the page builds and the tests pass
-  reviewed    species/<id>/review.md says `verdict: pass` for the current model (asset_sha matches)
+  reviewed    species/<id>/review.md says `verdict: pass` for the current model (asset_sha matches); an outside grade
+              (species/<id>/grades/) is shown, and required when contracts.yaml `grading.required` is true
   shipped     manifest `shipped` record for the current model (asset_sha matches)
 
 A result is {'stage', 'ok', 'checks': [{'name', 'ok', 'detail', 'level'}]}. Waived contract findings (manifest
@@ -18,6 +19,7 @@ import re
 import yaml
 
 from . import manifest as M
+from . import outside
 from . import tank
 from .check import check
 
@@ -97,6 +99,12 @@ def gate(m, stage, run_build=True):
             g.add('brief sections', not missing, 'missing headings for: ' + ', '.join(missing) if missing else f'{len(BRIEF_SECTIONS)} sections')
             sci = (m.get('scientific') or '').split()
             g.add('names the species', bool(sci) and all(w.lower() in t.lower() for w in sci[:2]), f'mention {m.get("scientific")!r}')
+            real, gen = outside.real_refs(sid), outside.generated_refs(sid)
+            if gen and not real:
+                g.add('real reference photos', False, f'{len(gen)} generated images and no photos: generated views can\'t be the references')
+            else:
+                g.add('real reference photos', bool(real), f'{len(real)} in references/' + (f', plus {len(gen)} generated' if gen else '')
+                      if real else 'none in references/ (gitignored, so a fresh clone has none); the build needs them', None if real else 'warn')
             g.add('length', len(t) > 4000, f'{len(t)} characters (a real brief is far longer than /goal\'s 4,000 cap)', None if len(t) > 4000 else 'warn')
 
     elif stage == 'built':
@@ -142,6 +150,15 @@ def gate(m, stage, run_build=True):
             g.add('reviewer named', bool(fm.get('reviewer')), 'reviewer: who looked (person or agent)')
             cur = M.sha(M.asset_path(m))
             g.add('review is of the current model', fm.get('asset_sha') == cur, f'reviewed {fm.get("asset_sha")}, current {cur}')
+        rules = outside.grading_rules()
+        lg = outside.latest_grade(sid, M.sha(M.asset_path(m)))
+        if lg:
+            a = lg[1]['aggregate']
+            detail = f'{lg[1]["provider"]} {lg[1]["model"]}: mean {a["mean"]}, min {a["min"]}' + (f'; {"; ".join(a["reasons"])}' if a['reasons'] else '')
+            g.add('outside grade', a['pass'], detail, None if a['pass'] or rules['required'] else 'warn')
+        else:
+            g.add('outside grade', not rules['required'], f'none for this model: python3 -m factory grade {sid}',
+                  'error' if rules['required'] else 'info')
 
     elif stage == 'shipped':
         s = m.get('shipped') or {}

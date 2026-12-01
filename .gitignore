@@ -12,6 +12,9 @@ node_modules/
 **/references/
 **/renders/
 
+# local Claude Code settings (API keys go here or in your shell, never in .claude/settings.json)
+.claude/settings.local.json
+
 # factory working files: reference photos (private), Blender masters/scripts/renders
 species/*/references/
 species/*/work/

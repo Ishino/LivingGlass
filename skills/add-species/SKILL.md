@@ -51,6 +51,8 @@ Delegate to the **reviewer** subagent with fresh context. Pass any screenshots o
 visual evidence it will fail the model on purpose, so ask the user for screenshots first. Locally,
 `python3 build.py` makes `dist/index.html`; serve `dist/` (for example `python3 -m http.server -d dist 8000`) and open
 it in a browser.
+The reviewer runs the outside grader (`python3 -m factory grade`) when an OpenAI or Gemini key is set. Tell the user
+if neither key exists, since the grade is optional unless `grading.required` is set in `factory/contracts.yaml`.
 - **Pass:** advance.
 - **Fail:** relay its notes. Depending on what failed, go back to the integrator (packaging, tank code) or the builder (model).
 
